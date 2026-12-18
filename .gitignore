@@ -1,0 +1,7 @@
+__pycache__/
+build/
+*.pyc
+trans/
+trans_exe/
+alias.txt
+exe_strings.tsv
