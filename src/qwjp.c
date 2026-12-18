@@ -35,46 +35,124 @@ void jp_log(const char *fmt, ...)
     fflush(g_log);
 }
 
-// ---------------------------------------------------------------- addresses (Steam build, unrelocated)
+// ---------------------------------------------------------------- addresses
+// No fixed addresses: every hook site and game variable is found at start-up by searching the
+// exe's .text for the masked byte patterns in sigs.h (tools/mksig.py makes them from Steam v1.2).
 static BYTE *g_base;
-#define EXE_BASE 0x140000000ULL
-#define VA(x) ((void *)(g_base + ((uint64_t)(x) - EXE_BASE)))
+#include "sigs.h"
+static uint64_t g_addr[S_COUNT];
+#define VA(x) ((void *)(uintptr_t)(x))
 
-#define A_DRAW_TEXT 0x1400a69e0ULL   // (ctx, rect, str, mode, code, r, g, b)
-#define A_DRAW_ASCII 0x1400aa400ULL  // (ctx, str, r, g, b), pen at A_PEN_X/Y
-#define A_BLIT 0x140009fe0ULL        // (SDL_Texture*, src, unused, dst, 1, 0, 0)
-#define A_CLIP_RECT 0x1400ace20ULL   // (rect *, clip rect by value): intersect
-#define A_CLIP 0x140138168ULL        // current clip rect (packed shorts)
-#define A_OFS_X 0x140185830ULL       // added to rect left/right before drawing
-#define A_OFS_Y 0x140185834ULL       // added to rect top/bottom
-#define A_CHARMAP 0x1400dfc40ULL     // short[256] char -> glyph
-#define A_FONT_TEX 0x14018aa38ULL    // SDL_Texture* of G290
-#define A_CUR_FONT 0x140185838ULL
-#define A_LINE_ACC 0x140185844ULL
-#define A_PEN_X 0x14018aeb0ULL
-#define A_PEN_Y 0x14018b730ULL
-#define A_COLOR_R 0x1400f9a5cULL
-#define A_COLOR_G 0x1400f9a54ULL
-#define A_COLOR_B 0x1400f9a58ULL
+#define A_DRAW_TEXT g_addr[S_DRAW_TEXT]   // (ctx, rect, str, mode, code, r, g, b)
+#define A_DRAW_ASCII g_addr[S_DRAW_ASCII] // (ctx, str, r, g, b), pen at A_PEN_X/Y
+#define A_BLIT g_addr[S_BLIT]             // (SDL_Texture*, src, unused, dst, 1, 0, 0)
+#define A_CLIP_RECT g_addr[S_CLIP_RECT]   // (rect *, clip rect by value): intersect
+#define A_CLIP g_addr[S_CLIP]             // current clip rect (packed shorts)
+#define A_OFS_X g_addr[S_OFS_X]           // added to rect left/right before drawing
+#define A_OFS_Y g_addr[S_OFS_Y]           // added to rect top/bottom
+#define A_CHARMAP g_addr[S_CHARMAP]       // short[256] char -> glyph
+#define A_CUR_FONT g_addr[S_CUR_FONT]
+#define A_LINE_ACC g_addr[S_LINE_ACC]
+#define A_PEN_X g_addr[S_PEN_X]
+#define A_PEN_Y g_addr[S_PEN_Y]
+#define A_COLOR_R g_addr[S_COLOR_R]
+#define A_COLOR_G g_addr[S_COLOR_G]
+#define A_COLOR_B g_addr[S_COLOR_B]
 // the five fonts (glyph tables), in memory order
-#define A_FONT_SMALL 0x140105800ULL // default, line 13
-#define A_FONT_15 0x140105b10ULL   // line 18
-#define A_FONT_14 0x140105e20ULL   // line 17
-#define A_FONT_BIG 0x140106130ULL  // codes 20/22/24, line 28
-#define A_FONT_16 0x140106440ULL   // codes 16/18, line 19
 #define FONT_STRIDE 0x310
-#define A_FONT0 A_FONT_SMALL
-
-static const BYTE kSubstPro[] = {0x40, 0x55, 0x53, 0x56, 0x57, 0x48, 0x8d, 0xac, 0x24, 0xa8, 0xfc, 0xff, 0xff};
+#define A_FONT0 g_addr[S_FONT0]
+#define A_FONT_SMALL (A_FONT0)                 // default, line 13
+#define A_FONT_15 (A_FONT0 + FONT_STRIDE)      // line 18
+#define A_FONT_14 (A_FONT0 + 2 * FONT_STRIDE)  // line 17
+#define A_FONT_BIG (A_FONT0 + 3 * FONT_STRIDE) // codes 20/22/24, line 28
+#define A_FONT_16 (A_FONT0 + 4 * FONT_STRIDE)  // codes 16/18, line 19
+#define A_RENDERER g_addr[S_RENDERER]          // SDL_Renderer*
+#define A_SUBST g_addr[S_SUBST]                // replaces [N] [P] [B] [F0].. in a string buffer (in place, < 512 bytes)
+#define A_BROTHER_IMM (g_addr[S_BROTHER] + 2)  // imm64 of movabs rax, "brother"
+#define A_SPRINTF g_addr[S_SPRINTF]
 static int g_substOk;
-static const BYTE kDrawTextPro[] = {0x48, 0x89, 0x5c, 0x24, 0x20, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x57, 0x48, 0x8d, 0xac, 0x24, 0x80, 0xf8, 0xff, 0xff};
-static const BYTE kDrawAsciiPro[] = {0x40, 0x53, 0x55, 0x57, 0x41, 0x54, 0x41, 0x55, 0x48, 0x81, 0xec, 0xf0};
-#define A_RENDERER 0x140138178ULL    // SDL_Renderer*
-#define A_SUBST 0x1400a7320ULL       // replaces [N] [P] [B] [F0].. in a string buffer (in place, < 512 bytes)
-#define A_BROTHER_IMM 0x1400a75acULL // imm64 of movabs rax, "brother"
-static const BYTE kBrotherImm[] = {0x48, 0xb8, 'b', 'r', 'o', 't', 'h', 'e', 'r', 0};
-static const BYTE kBlitPro[] = {0x48, 0x85, 0xc9, 0x0f, 0x84, 0x5e, 0x04, 0x00, 0x00, 0x4c, 0x8b, 0xdc};
-static const BYTE kClipPro[] = {0x48, 0x8b, 0x01, 0x4c, 0x8b, 0xc2, 0x4c, 0x8b, 0xd0};
+
+// one pattern: "48 8b ?? ..." -> bytes + mask; returns the number of hits (up to 2) and the first
+static int sig_find(const BYTE *lo, const BYTE *hi, const char *pat, const BYTE **at)
+{
+    BYTE b[256], m[256];
+    int n = 0, hits = 0, k, first = -1;
+    const char *p = pat;
+    const BYTE *s;
+    while (*p && n < 256)
+    {
+        while (*p == ' ')
+            p++;
+        if (!*p)
+            break;
+        if (p[0] == '?')
+            b[n] = 0, m[n] = 0;
+        else
+            b[n] = (BYTE)strtoul(p, NULL, 16), m[n] = 1;
+        if (m[n] && first < 0)
+            first = n;
+        n++;
+        p += 2;
+    }
+    if (n == 0 || first < 0)
+        return 0;
+    for (s = lo + first; s + (n - first) <= hi; s++)
+    {
+        s = (const BYTE *)memchr(s, b[first], (size_t)(hi - s - (n - first) + 1));
+        if (!s)
+            break;
+        for (k = 0; k < n; k++)
+            if (m[k] && s[k - first] != b[k])
+                break;
+        if (k == n)
+        {
+            if (hits++ == 0)
+                *at = s - first;
+            if (hits > 1)
+                break;
+        }
+    }
+    return hits;
+}
+
+// essential: 1 for the patterns the patch cannot work without
+static int resolve(void)
+{
+    IMAGE_DOS_HEADER *dos = (IMAGE_DOS_HEADER *)g_base;
+    IMAGE_NT_HEADERS64 *nt = (IMAGE_NT_HEADERS64 *)(g_base + dos->e_lfanew);
+    IMAGE_SECTION_HEADER *sec = IMAGE_FIRST_SECTION(nt);
+    const BYTE *lo = NULL, *hi = NULL;
+    int i, ok = 1;
+    for (i = 0; i < nt->FileHeader.NumberOfSections; i++)
+        if (memcmp(sec[i].Name, ".text", 6) == 0)
+        {
+            lo = g_base + sec[i].VirtualAddress;
+            hi = lo + sec[i].Misc.VirtualSize;
+        }
+    if (!lo)
+        return 0;
+    for (i = 0; i < S_COUNT; i++)
+    {
+        const BYTE *at = NULL;
+        int n = sig_find(lo, hi, g_sigs[i].pat, &at);
+        g_addr[i] = 0;
+        if (n != 1)
+        {
+            jp_log("pattern %s: %d hits\n", g_sigs[i].name, n);
+            if (i != S_SUBST && i != S_BROTHER && i != S_SPRINTF)
+                ok = 0;
+            continue;
+        }
+        if (g_sigs[i].kind == 0)
+            g_addr[i] = (uint64_t)(at + g_sigs[i].off);
+        else
+            g_addr[i] = (uint64_t)(at + g_sigs[i].iend + *(const int32_t *)(at + g_sigs[i].dpos));
+#ifdef QWJP_TEST
+        jp_log("pattern %-10s %llx\n", g_sigs[i].name, (unsigned long long)(g_addr[i] - (uint64_t)g_base + 0x140000000ULL));
+#endif
+    }
+    return ok;
+}
 
 // ---------------------------------------------------------------- SDL (resolved from SDL2.dll)
 typedef struct { int x, y, w, h; } SRect;
@@ -714,11 +792,6 @@ static void jmp_abs(void *at, void *to)
     write_code(at, b, sizeof b);
 }
 
-static int code_is(uint64_t va, const BYTE *bytes, size_t n)
-{
-    return memcmp(VA(va), bytes, n) == 0;
-}
-
 void *patch_iat(const char *dll, const char *func, void *hook)
 {
     IMAGE_DOS_HEADER *dos = (IMAGE_DOS_HEADER *)g_base;
@@ -752,9 +825,7 @@ void *patch_iat(const char *dll, const char *func, void *hook)
     return NULL;
 }
 
-// sprintf (0x140001650): translated formats may reorder their arguments with %1$s %2$d ...
-#define A_SPRINTF 0x1400022e0ULL
-static const BYTE kSprintfPro[] = {0x48, 0x89, 0x54, 0x24, 0x10, 0x4c, 0x89, 0x44, 0x24, 0x18, 0x4c, 0x89, 0x4c, 0x24, 0x20, 0x53, 0x56, 0x57};
+// sprintf: translated formats may reorder their arguments with %1$s %2$d ...
 static int __cdecl my_sprintf(char *buf, const char *fmt, ...)
 {
     va_list ap;
@@ -771,28 +842,27 @@ static int __cdecl my_sprintf(char *buf, const char *fmt, ...)
 
 static int install(void)
 {
-    if (!code_is(A_DRAW_TEXT, kDrawTextPro, sizeof kDrawTextPro) || !code_is(A_CLIP_RECT, kClipPro, sizeof kClipPro) ||
-        !code_is(A_DRAW_ASCII, kDrawAsciiPro, sizeof kDrawAsciiPro) || !code_is(A_BLIT, kBlitPro, sizeof kBlitPro))
+    if (!resolve())
     {
-        jp_log("not supported: unexpected code at the hook sites (other game version)\n");
+        jp_log("not supported: hook sites not found (other game version)\n");
         return 0;
     }
     jmp_abs(VA(A_DRAW_TEXT), (void *)my_draw_text);
     // [B] -> "brother" is an immediate in the code (movabs rax, "brother\0"): make it 弟
-    g_substOk = code_is(A_SUBST, kSubstPro, sizeof kSubstPro);
+    g_substOk = A_SUBST != 0;
     if (!g_substOk)
-        jp_log("[N]/[P]: unexpected code, placeholders left as they are\n");
-    if (code_is(A_BROTHER_IMM - 2, kBrotherImm, sizeof kBrotherImm))
+        jp_log("[N]/[P]: not found, placeholders left as they are\n");
+    if (g_addr[S_BROTHER])
     {
         static const BYTE ototo[8] = {0xC4, 0xEF, 0, 0, 0, 0, 0, 0}; // EUC-JP 弟
         write_code(VA(A_BROTHER_IMM), ototo, sizeof ototo);
     }
     else
-        jp_log("[B]: unexpected code, brother left in English\n");
-    if (code_is(A_SPRINTF, kSprintfPro, sizeof kSprintfPro))
+        jp_log("[B]: not found, brother left in English\n");
+    if (A_SPRINTF)
         jmp_abs(VA(A_SPRINTF), (void *)my_sprintf);
     else
-        jp_log("sprintf: unexpected code, positional formats unavailable\n");
+        jp_log("sprintf: not found, positional formats unavailable\n");
     jp_log("text hooks installed\n");
     return 1;
 }
