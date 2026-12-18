@@ -9,8 +9,9 @@ Spiderweb Software の RPG「Queen's Wish: The Conqueror」（Steam 版）を日
 
 
 ■ 対応しているゲーム
-  Steam 版 Queen's Wish: The Conqueror（v1.2）に対応しています。
-  対応できない版では日本語化を自動で止め、英語のまま普通に起動します。
+  Steam 版 Queen's Wish: The Conqueror（v1.2）で動作を確認しています。
+  書き換える場所は起動時に Queen's Wish.exe の中から探すので、ゲームが更新されても多くの場合そのまま動きます。
+  見つからない版では日本語化を自動で止め、英語のまま普通に起動します。
 
 
 ■ インストール
@@ -37,9 +38,9 @@ Spiderweb Software の RPG「Queen's Wish: The Conqueror」（Steam 版）を日
   ・英語のままの場合: queenswish_jp\queenswish_jp.log を開き、「not translated」と出ていないか確認してください。
     ゲームのファイルが元と違う（更新された、別のMODで変更されている）と、そのファイルは英語のままになります。
     Steam の「ゲームファイルの整合性を確認」を実行すると直ることがあります。
-  ・画面の文字だけ英語のままの場合は、queenswish_jp\queenswish_jp.log に「unexpected code」や
-    「does not hold the English text」と出ていないか確認してください。お使いの Queen's Wish.exe に
-    対応できなかったことを示します（ゲームの更新など）。
+  ・画面の文字だけ英語のままの場合は、queenswish_jp\queenswish_jp.log に「not found」や
+    「references differ」と出ていないか確認してください。お使いの Queen's Wish.exe の中で
+    書き換える場所が見つからなかったことを示します（ゲームの更新など）。
 
 
 ■ 注意
