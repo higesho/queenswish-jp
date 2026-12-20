@@ -1,9 +1,22 @@
-# Queen's Wish: The Conqueror 日本語化パッチ
+# Queen's Wish 日本語化パッチ
+
+Spiderweb Software の RPG「Queen's Wish」シリーズ（Steam 版）を日本語で遊べるようにする非公式パッチです。
+
+| 作品 | 紹介ページ | ダウンロード | ソース |
+|---|---|---|---|
+| Queen's Wish: The Conqueror | https://higesho.github.io/queenswish-jp/ | [v1.1](https://github.com/higesho/queenswish-jp/releases/tag/v1.1) `QueensWish_JP_v1.1.zip` | `src/` `tools/` `dist_src/` |
+| Queen's Wish 2: The Tormentor | https://higesho.github.io/queenswish-jp/qw2/ | [qw2-v1.0](https://github.com/higesho/queenswish-jp/releases/tag/qw2-v1.0) `QueensWish2_JP_v1.0.zip` | `qw2/` |
+
+QW2 の作りは QW1 とほぼ同じです（`qw2/src` の `version.dll`、`qw2/tools`）。違いは、テキストライブラリ（`text*.txt`）をゲームのファイルとしては英語のまま残し、訳を `queenswish2_jp/textlib.txt` から DLL が返すことです。日本語の量が多いと、ゲームが `textplot.txt` を読み込めなくなるためです。
+
+---
+
+## Queen's Wish: The Conqueror
 
 Spiderweb Software の RPG「Queen's Wish: The Conqueror」（Steam 版）を日本語で遊べるようにする非公式パッチです。会話・本・クエスト・アイテム・画面の文字・説明書まで、ゲーム内のほぼすべての文章を日本語にします。
 
 - **紹介ページ**: https://higesho.github.io/queenswish-jp/
-- **ダウンロード**: [Releases](https://github.com/higesho/queenswish-jp/releases/latest) の `QueensWish_JP_<版>.zip`
+- **ダウンロード**: [Releases](https://github.com/higesho/queenswish-jp/releases/tag/v1.1) の `QueensWish_JP_<版>.zip`
 - **スパイダーウェブ作品の日本語化（作品一覧）**: https://higesho.github.io/spiderweb-ja/
 
 ![タイトル画面](docs/img/title.jpg)
